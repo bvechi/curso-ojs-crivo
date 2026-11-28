@@ -47,21 +47,49 @@
       total++;
       var f = !!c[m.dataset.marca];
       var duracao = Number(m.dataset.minutos);
+      var paginas = m.dataset.paginasLivro ? m.dataset.paginasLivro.split(" ") : [];
+      var ehLicao = paginas.length && paginas[0].includes("#etapa-");
+      var lidas = paginas.filter(function (pagina) { return paginasLidas[pagina]; });
+      if (paginas.length > 1) {
+        var indicador = m.parentElement.querySelector(".progresso-livro");
+        if (indicador) {
+          var todasVisitadas = lidas.length === paginas.length;
+          var percentualLivro = f ? 100 : Math.floor(lidas.length / paginas.length * 100);
+          var detalhe = f ? "Atividade concluída" :
+            lidas.length + " de " + paginas.length + " páginas visitadas";
+          var acaoPendente = ehLicao ? "Finalize a lição" : "Confirme a conclusão";
+          if (!f && todasVisitadas) detalhe += ". " + acaoPendente + ".";
+          indicador.setAttribute("aria-valuenow", percentualLivro);
+          indicador.setAttribute("aria-valuetext", detalhe);
+          indicador.dataset.detalhe = detalhe;
+          indicador.querySelector(".progresso-livro-percentual").textContent =
+            !f && todasVisitadas ? acaoPendente : percentualLivro + "%";
+          indicador.querySelectorAll("i").forEach(function (segmento, i) {
+            segmento.classList.toggle("aceso", i < Math.round(percentualLivro / 10));
+          });
+          indicador.hidden = false;
+          var acoes = indicador.parentElement;
+          acoes.hidden = false;
+          acoes.querySelector(".recomeçar-livro").hidden = !f && !lidas.length;
+          acoes.querySelectorAll("[data-pagina]").forEach(function (li) {
+            li.hidden = !!paginasLidas[li.dataset.pagina];
+          });
+          acoes.querySelector(".paginas-pendentes p").hidden = !todasVisitadas;
+          acoes.querySelector(".paginas-pendentes ul").hidden = todasVisitadas;
+        }
+      }
       minutos += duracao;
       if (f) {
         feitas++;
         minutosFeitos += duracao;
       } else {
         if (!proxima) proxima = m.closest("li").querySelector("a").href;
-        var paginas = m.dataset.paginasLivro;
-        if (paginas) {
-          paginas = paginas.split(" ");
-          var lidas = paginas.filter(function (pagina) { return paginasLidas[pagina]; });
+        if (paginas.length) {
           minutosFeitos += Math.min(duracao - 1, Math.floor(duracao * lidas.length / paginas.length));
           lidas.forEach(function (pagina) {
             if (paginasLidas[pagina] > acessoMaisRecente) {
               acessoMaisRecente = paginasLidas[pagina];
-              retomarLivro = pagina;
+              retomarLivro = ehLicao ? pagina.split("#")[0] : pagina;
             }
           });
         }
@@ -105,11 +133,34 @@
     });
   });
   document.querySelectorAll("button[data-marca]").forEach(function (m) {
+    var recomeçar = m.parentElement.querySelector(".recomeçar-livro");
+    if (recomeçar) recomeçar.addEventListener("click", function () {
+      if (!window.confirm("Recomeçar esta atividade e apagar o progresso dela?")) return;
+      var concluidas = ler(CHAVE), vistas = ler(VISTAS), paginas = ler(PAGINAS_LIVRO);
+      delete concluidas[m.dataset.marca];
+      delete vistas[m.dataset.marca];
+      delete vistas[m.dataset.marca + ":tentativas"];
+      m.dataset.paginasLivro.split(" ").forEach(function (pagina) { delete paginas[pagina]; });
+      if (m.dataset.paginasLivro.includes("#etapa-")) {
+        delete paginas[m.dataset.paginasLivro.split("#")[0] + "#etapa-fim"];
+      }
+      gravar(CHAVE, concluidas);
+      gravar(VISTAS, vistas);
+      gravar(PAGINAS_LIVRO, paginas);
+      atualizarBotoes();
+      m.parentElement.querySelector("a").focus();
+    });
     m.addEventListener("click", function () {
       var c = ler(CHAVE);
       if (c[m.dataset.marca]) { delete c[m.dataset.marca]; gravar(CHAVE, c); atualizarBotoes(); }
       else concluir(m.dataset.marca);
     });
+  });
+  var limpar = document.querySelector(".limpar-progresso");
+  if (limpar) limpar.addEventListener("click", function () {
+    if (!window.confirm("Limpar as páginas visitadas e as marcações de conclusão de todo o curso neste navegador?")) return;
+    [CHAVE, VISTAS, PAGINAS_LIVRO].forEach(function (chave) { gravar(chave, {}); });
+    atualizarBotoes();
   });
   atualizarBotoes();
 
@@ -806,19 +857,29 @@
   if (licao) {
     var paginas = licao.querySelectorAll(".pagina-licao");
     var prog = licao.querySelector(".progresso-licao");
-    var primeira = {};   // pergunta -> acertou na primeira tentativa?
-    function mostrar(num) {
+    var caminhoLicao = licao.dataset.caminho;
+    var inicioLicao = caminhoLicao + "#etapa-";
+    var chaveTentativas = atividade + ":tentativas";
+    var primeira = ler(VISTAS)[chaveTentativas] || {};
+    function mostrar(num, focar) {
       paginas.forEach(function (p) { p.hidden = p.dataset.pagina !== String(num); });
       var atual = licao.querySelector('.pagina-licao[data-pagina="' + num + '"]');
       var n = paginas.length - 1;
       prog.textContent = num === "fim" ? "" : "Página " + num + " de " + n;
       if (num === "fim") {
+        var etapasConcluidas = ler(PAGINAS_LIVRO);
+        etapasConcluidas[inicioLicao + "fim"] = true;
+        gravar(PAGINAS_LIVRO, etapasConcluidas);
         var pl = atual.querySelector(".placar");
         var acertos = Object.keys(primeira).filter(function (k) { return primeira[k]; }).length;
         pl.textContent = "Você acertou " + acertos + " de " + pl.dataset.total + " decisões na primeira tentativa.";
         concluir(atividade);
+      } else {
+        var etapas = ler(PAGINAS_LIVRO);
+        etapas[inicioLicao + num] = Date.now();
+        gravar(PAGINAS_LIVRO, etapas);
       }
-      var h = atual.querySelector("h2"); if (h) h.focus();
+      var h = atual.querySelector("h2"); if (h && focar !== false) h.focus();
     }
     paginas.forEach(function (p) {
       var ret = p.querySelector(".retorno");
@@ -826,7 +887,12 @@
       p.querySelectorAll(".opcao").forEach(function (b) {
         b.addEventListener("click", function () {
           var certa = b.dataset.pontos === "1";
-          if (!(p.dataset.pagina in primeira)) primeira[p.dataset.pagina] = certa;
+          if (!(p.dataset.pagina in primeira)) {
+            primeira[p.dataset.pagina] = certa;
+            var vistas = ler(VISTAS);
+            vistas[chaveTentativas] = primeira;
+            gravar(VISTAS, vistas);
+          }
           p.querySelectorAll(".opcao").forEach(function (o) { o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
           ret.className = "retorno " + (certa ? "certo" : "errado");
           ret.textContent = b.dataset.retorno + (certa ? "" : " Escolha outra opção.");
@@ -843,6 +909,13 @@
     var rec = licao.querySelector(".recomecar");
     rec.addEventListener("click", function () {
       primeira = {};
+      var concluidas = ler(CHAVE), vistas = ler(VISTAS), etapas = ler(PAGINAS_LIVRO);
+      delete concluidas[atividade];
+      delete vistas[chaveTentativas];
+      paginas.forEach(function (p) { delete etapas[inicioLicao + p.dataset.pagina]; });
+      gravar(CHAVE, concluidas);
+      gravar(VISTAS, vistas);
+      gravar(PAGINAS_LIVRO, etapas);
       paginas.forEach(function (p) {
         var r = p.querySelector(".retorno"); if (r) { r.textContent = ""; r.className = "retorno"; }
         var s = p.querySelector(".seguir"); if (s) s.hidden = true;
@@ -850,6 +923,27 @@
       });
       mostrar(1);
     });
-    prog.textContent = "Página 1 de " + (paginas.length - 1);
+    var salvas = ler(PAGINAS_LIVRO), ultima = 1;
+    paginas.forEach(function (p) {
+      var n = Number(p.dataset.pagina);
+      if (n && salvas[inicioLicao + n]) ultima = Math.max(ultima, n);
+    });
+    mostrar(ler(CHAVE)[atividade] && salvas[inicioLicao + "fim"] ? "fim" : ultima, false);
   }
+
+  // Listas de conferência com caixas de marcar: as marcas ficam guardadas no navegador.
+  document.querySelectorAll(".lista-conferir[data-conferir]").forEach(function (lista) {
+    var chave = "curso-ojs-crivo:conferir:" + lista.dataset.conferir;
+    var caixas = lista.querySelectorAll('input[type="checkbox"]');
+    var marcas = [];
+    try { marcas = JSON.parse(localStorage.getItem(chave) || "[]"); } catch (e) { marcas = []; }
+    caixas.forEach(function (c, n) {
+      c.checked = marcas.indexOf(n) !== -1;
+      c.addEventListener("change", function () {
+        var feitas = [];
+        caixas.forEach(function (x, k) { if (x.checked) feitas.push(k); });
+        try { localStorage.setItem(chave, JSON.stringify(feitas)); } catch (e) { /* sem armazenamento */ }
+      });
+    });
+  });
 })();
