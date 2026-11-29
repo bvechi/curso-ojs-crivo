@@ -1803,7 +1803,12 @@ ul.u4-envio-mapa a:focus-visible { outline: 3px solid #174777; outline-offset: 2
 .u4-mapa-dados { margin-top: auto; font-size: .85rem; line-height: 1.35; color: var(--suave); }
 .u4-envio-ficha > summary { display: flex; align-items: center; gap: .6rem; list-style: none; }
 .u4-envio-ficha > summary::-webkit-details-marker { display: none; }
-.u4-envio-ficha > summary::after { content: "Abrir"; margin-left: auto; padding: .1rem .55rem; border: 1px solid #9db8d3; border-radius: .3rem; background: #fff; font-size: .85rem; font-weight: 700; }
+.u4-envio-ficha > summary { flex-wrap: wrap; }
+.u4-ficha-escolha { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; accent-color: #0b4f8a; cursor: pointer; }
+.u4-envio-ficha > summary > strong { flex: 1 1 12rem; }
+.u4-envio-ficha > summary > .u4-ficha-pdf { order: 2; padding: .1rem .55rem; border: 1px solid #9db8d3; border-radius: .3rem; background: #fff; font-size: .85rem; font-weight: 700; }
+.u4-envio-ficha > summary::after { content: "Abrir"; order: 1; margin-left: auto; padding: .1rem .55rem; border: 1px solid #9db8d3; border-radius: .3rem; background: #fff; font-size: .85rem; font-weight: 700; }
+@media print { .u4-ficha-pdf, .u4-ficha-escolha { display: none; } }
 .u4-envio-ficha[open] > summary::after { content: "Fechar"; }
 .u4-envio-ficha[open] > summary { border-bottom: 1px solid #aabed3; border-radius: .55rem .55rem 0 0; }
 .u4-envio-ficha:target { box-shadow: 0 0 0 3px #9db8d3; }
@@ -1978,3 +1983,89 @@ ol.u4-rotina-passos li { margin: 0 0 .5rem !important; }
 .u4-se-errado ul { margin: .6rem 0 0; padding-left: 1.2rem; }
 .u4-se-errado li { margin: 0 0 .4rem !important; }
 @media print { .u4-se-errado > ul { display: block; } }
+
+/* U4, 2.1: situação, cartões, linha do tempo e respostas recolhidas. */
+.u4-cena { margin: 1rem 0; padding: .8rem 1rem; background: #fff; border: 1px solid var(--borda); border-inline-start: .3rem solid var(--laranja); border-radius: .5rem; }
+.u4-cena p { margin: 0 0 .4rem !important; }
+.u4-cena p:last-child { margin-bottom: 0 !important; }
+.u4-cena-rot { font-size: .8rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--suave); }
+ul.u4-cartoes { list-style: none; margin: .75rem 0 1.25rem; padding: 0; display: grid; gap: .6rem; }
+ul.u4-cartoes > li { display: flex; gap: .7rem; align-items: flex-start; margin: 0 !important; padding: .7rem .9rem; background: #fff; border: 1px solid var(--borda); border-radius: .55rem; }
+ul.u4-cartoes > li > .u4-num { flex: none; margin-top: .1rem; }
+ul.u4-cartoes p { margin: 0 0 .3rem !important; }
+ul.u4-cartoes p:last-child { margin-bottom: 0 !important; }
+.u4-cartao-tit { color: var(--azul); }
+.u4-cartao-rot { font-weight: 700; color: var(--suave); }
+ol.u4-linha-tempo { list-style: none; margin: .75rem 0 1rem; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; position: relative; }
+ol.u4-linha-tempo::before { content: ""; position: absolute; left: 0; right: 0; top: 1.05rem; height: 4px; background: #9db8d3; border-radius: 2px; }
+ol.u4-linha-tempo > li { position: relative; margin: 0 !important; padding: 2rem .5rem 0 0; }
+ol.u4-linha-tempo > li::before { content: ""; position: absolute; left: 0; top: .6rem; width: 1rem; height: 1rem; border-radius: 50%; background: var(--azul); border: 3px solid #fff; box-shadow: 0 0 0 1px var(--azul); }
+ol.u4-linha-tempo > li.u4-lt-prazo::before { background: var(--laranja); box-shadow: 0 0 0 1px var(--laranja); }
+.u4-lt-dia { display: block; font-weight: 700; color: var(--azul); }
+.u4-lt-prazo .u4-lt-dia { color: #8a4a00; }
+.u4-lt-evento { display: block; font-size: .95rem; }
+@media (max-width: 40rem) {
+  ol.u4-linha-tempo { grid-template-columns: 1fr; padding-left: 1.6rem; }
+  ol.u4-linha-tempo::before { left: .45rem; right: auto; top: 0; bottom: 0; width: 4px; height: auto; }
+  ol.u4-linha-tempo > li { padding: 0 0 .8rem; }
+  ol.u4-linha-tempo > li::before { left: -1.55rem; top: .2rem; }
+}
+details.u4-resposta { margin: .75rem 0 1rem; padding: .6rem 1rem; background: #fffaf3; border: 1px solid #e5c9a3; border-radius: .5rem; }
+details.u4-resposta > summary { cursor: pointer; }
+details.u4-resposta > summary:focus-visible { outline: 3px solid var(--laranja); outline-offset: 2px; }
+details.u4-resposta > p { margin: .6rem 0 0 !important; }
+@media print {
+  ul.u4-cartoes > li, ol.u4-linha-tempo, .u4-cena { break-inside: avoid; }
+  ol.u4-linha-tempo > li::before, .u4-num { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+/* Quadros "Na rotina real" do cap. 2 da U4: mesmo padrão do bloco da prática de recebimento (maleta, fundo cinza, borda tracejada). */
+.u4-caminho-rotina { background: #f3f5f8; border: 2px dashed #8a96a3; }
+.u4-caminho-rotina .u4-caminho-tit { color: #4a5560; }
+.u4-caminho-rotina .u4-rotina-icone { margin-top: 0; }
+.modulo > ol.u4-linha-tempo > li::after, ol.u4-linha-tempo > li::after { content: none !important; display: none !important; }
+
+/* U4, 2.3: cabeçalho e cartões dos itens do formulário. */
+.u4-form-cab { margin: 1rem 0 .6rem; padding: .7rem 1rem; background: #f3f7fb; border: 1px solid #9db8d3; border-radius: .55rem; }
+.u4-form-cab p { margin: 0 0 .35rem !important; }
+.u4-form-cab p:last-child { margin-bottom: 0 !important; }
+.u4-item-rot { display: block; font-size: .8rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--suave); }
+ol.u4-itens-form { list-style: none; margin: .6rem 0 1rem; padding: 0; display: grid; gap: .6rem; }
+ol.u4-itens-form > li { margin: 0 !important; padding: .75rem .95rem; background: #fff; border: 1px solid var(--borda); border-radius: .55rem; }
+.modulo > ol.u4-itens-form > li { padding-left: .95rem; }
+.modulo > ol.u4-itens-form > li::before, .modulo > ol.u4-itens-form > li::after { content: none !important; display: none !important; }
+ol.u4-itens-form p { margin: 0 0 .45rem !important; }
+ol.u4-itens-form p:last-child { margin-bottom: 0 !important; }
+.u4-item-tit { display: flex; gap: .6rem; align-items: flex-start; }
+.u4-item-tit > .u4-num { flex: none; margin-top: .15rem; }
+.u4-item-etiquetas, .u4-item-ops { display: flex; flex-wrap: wrap; gap: .35rem .5rem; align-items: center; }
+.u4-item-etiquetas > span { padding: .1rem .55rem; border: 1px solid #9db8d3; border-radius: 999px; background: #eef4fa; font-size: .9rem; }
+.u4-item-ops > .u4-item-rot { width: 100%; }
+.u4-item-ops > span:not(.u4-item-rot) { padding: .1rem .55rem; border: 1px solid var(--borda); border-radius: .3rem; background: #fafbfc; font-size: .9rem; }
+@media print { ol.u4-itens-form > li, .u4-form-cab { break-inside: avoid; } }
+
+/* U4, 2.7: exemplo de variável no modelo e na mensagem, lado a lado. */
+.u4-antes-depois { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .6rem; margin: .75rem 0 1rem; }
+.u4-antes-depois > section { padding: .7rem .9rem; background: #fff; border: 1px solid var(--borda); border-radius: .55rem; }
+.u4-antes-depois > section:first-child { background: #f6f7f9; }
+.u4-antes-depois p { margin: 0 0 .4rem !important; }
+.u4-antes-depois p:last-child { margin-bottom: 0 !important; }
+.u4-ad-rot { font-size: .9rem; font-weight: 700; color: var(--suave); }
+.u4-antes-depois code { padding: .05rem .3rem; border-radius: .25rem; background: #e7eef6; color: #0b3d6b; }
+.u4-antes-depois mark { padding: .05rem .2rem; border-radius: .25rem; background: #fff1d6; color: inherit; }
+@media print { .u4-antes-depois > section { break-inside: avoid; } .u4-antes-depois mark, .u4-antes-depois code { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
+/* Quadros "Na rotina real" do cap. 2 da U4 em lista curta e item crítico com triângulo. */
+ul.u4-rotina-lista { margin: 0; padding-left: 1.1rem; }
+ul.u4-rotina-lista li { margin: 0 0 .35rem !important; }
+ul.u4-rotina-lista li:last-child { margin-bottom: 0 !important; }
+.u4-critico { display: flex; gap: .55rem; align-items: flex-start; margin: .7rem 0 0 !important; padding-top: .6rem; border-top: 1px solid #c9cfd6; }
+.u4-critico-icone { flex: none; display: inline-flex; color: var(--laranja); margin-top: .1rem; }
+.u4-critico strong:first-child { color: #8a4a00; }
+@media print { .u4-critico-icone { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
+/* U4, prática de triagem: as duas contas de Editor de seção. */
+.u4-contas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .6rem; margin: .75rem 0 1rem; }
+.u4-contas > section { padding: .7rem .9rem; background: #fff; border: 1px solid #aabed3; border-radius: .55rem; }
+.u4-conta-nome { margin: 0 0 .5rem !important; }
+.u4-se-errado-tit { margin: 0 0 .4rem !important; color: var(--azul); }

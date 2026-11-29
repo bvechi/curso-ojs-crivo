@@ -1252,7 +1252,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (focar) {
       var hash = "#tela-" + (i + 1);
       if (empurrar !== false && location.hash !== hash) history.pushState(null, "", hash);
-      nav.scrollIntoView({ block: "start" });
+      window.scrollTo({ top: 0, behavior: "instant" });
       var alvo = telas[i].titulo;
       if (!alvo.hasAttribute("tabindex")) alvo.setAttribute("tabindex", "-1");
       alvo.focus({ preventScroll: true });
@@ -1279,4 +1279,18 @@ document.addEventListener("DOMContentLoaded", function () {
   window.addEventListener("hashchange", function () { pelaUrl(true); });
   window.addEventListener("beforeprint", function () { telas.forEach(function (t) { t.el.hidden = false; }); });
   window.addEventListener("afterprint", function () { ir(atual, false); });
+});
+
+// U4: pergunta avulsa no livro, com Verificar resposta (não conta como questionário).
+document.addEventListener("DOMContentLoaded", function () {
+  document.querySelectorAll(".u4-questao").forEach(function (q) {
+    var botao = q.querySelector(".verificar"), ret = q.querySelector(".retorno");
+    botao.addEventListener("click", function () {
+      var marcada = q.querySelector("input:checked");
+      if (!marcada) { ret.className = "retorno errado"; ret.textContent = "Escolha uma opção antes de verificar."; return; }
+      var certa = marcada.dataset.certa === "1";
+      ret.className = "retorno " + (certa ? "certo" : "errado");
+      ret.textContent = marcada.dataset.retorno;
+    });
+  });
 });
