@@ -947,3 +947,336 @@
     });
   });
 })();
+// Registro compartilhado entre as atividades de submissão e recebimento da U4.
+document.addEventListener("DOMContentLoaded", function () {
+  var chave = "curso-ojs-crivo:u04:id-submissao";
+  var campo = document.querySelector("[data-u4-id-submissao]");
+  var status = document.getElementById("u4-id-status");
+  var saidas = document.querySelectorAll("[data-u4-id-salvo]");
+  var id = "";
+  try {
+    id = localStorage.getItem(chave) || "";
+  } catch (erro) {
+    if (status) status.textContent = "Este navegador não permite guardar o ID.";
+  }
+  function mostrar(valor) {
+    saidas.forEach(function (saida) {
+      saida.textContent = valor || "Nenhum ID registrado neste navegador.";
+    });
+  }
+  mostrar(id);
+  if (!campo) return;
+  campo.value = id;
+  if (id) status.textContent = "ID guardado neste navegador.";
+  campo.addEventListener("input", function () {
+    var valor = campo.value.trim();
+    if (valor && !/^[1-9][0-9]*$/.test(valor)) {
+      status.textContent = "Digite apenas o número do ID.";
+      return;
+    }
+    try {
+      if (valor) localStorage.setItem(chave, valor);
+      else localStorage.removeItem(chave);
+      mostrar(valor);
+      status.textContent = valor ? "ID guardado neste navegador." : "Digite o número para consultá-lo depois neste navegador.";
+    } catch (erro) {
+      status.textContent = "Este navegador não conseguiu guardar o ID.";
+    }
+  });
+});
+
+// U4: o quadro das fichas abre a ficha escolhida.
+document.addEventListener("DOMContentLoaded", function () {
+  function abrir(hash) {
+    if (!/^#ficha-[1-9]$/.test(hash)) return;
+    var ficha = document.getElementById(hash.slice(1));
+    if (ficha && ficha.tagName === "DETAILS") ficha.open = true;
+  }
+  abrir(location.hash);
+  window.addEventListener("hashchange", function () { abrir(location.hash); });
+  document.querySelectorAll(".u4-envio-mapa a").forEach(function (a) {
+    a.addEventListener("click", function () { abrir(a.getAttribute("href")); });
+  });
+});
+
+// Tour da página inicial: convite na primeira visita (sem abrir sozinho), cinco passos, Pular a qualquer momento.
+document.addEventListener("DOMContentLoaded", function () {
+  var painel = document.querySelector(".progresso");
+  var unidades = document.querySelector(".inicio-unidades");
+  if (!painel || !unidades) return;
+  var CHAVE = "curso-ojs-crivo:tour";
+  function visto() { try { return localStorage.getItem(CHAVE) === "visto"; } catch (e) { return true; } }
+  function marcarVisto() { try { localStorage.setItem(CHAVE, "visto"); } catch (e) { /* sem armazenamento */ } }
+  var calmo = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var ALERTA = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg>';
+
+  var PASSOS = [
+    { alvo: function () { var b = unidades.querySelector("button.marca"); return b && b.closest("li"); },
+      titulo: "Cada linha é uma atividade",
+      texto: ["A etiqueta mostra o tipo, e o tempo previsto está entre parênteses.",
+              "Quando terminar, clique no círculo para marcar como concluída. Se precisar, clique de novo para desmarcar."] },
+    { alvo: function () { var b = unidades.querySelector("button.marca[data-paginas-livro]"); return b && b.closest("li"); },
+      titulo: "Nos livros, acompanhe a leitura",
+      texto: ["A barra mostra quantas páginas você já abriu. Quando abrir todas, confirme a conclusão no círculo."] },
+    { alvo: function () { return painel; },
+      titulo: "Seu progresso",
+      texto: ["Este painel soma o que você já fez. O botão leva você de volta ao ponto em que parou."],
+      alerta: "Fica salvo só neste navegador. Em outro computador ou numa janela anônima, começa do zero." },
+    { alvo: function () { return document.querySelector(".botao-menu"); },
+      titulo: "Menu e PDF",
+      texto: ["O Menu leva a qualquer unidade, em qualquer página do curso.",
+              "No fim de cada unidade, nesta página, há um link para baixá-la em PDF."] },
+    { alvo: null,
+      titulo: "Pronto!",
+      texto: ["Os detalhes estão em <a href=\"u00/como-este-curso-funciona.html\">Leia: como este curso funciona</a>.",
+              "Para rever este tour, use <strong>Ver o tour de novo</strong>, no painel Seu progresso."] }
+  ];
+
+  var convite = null;
+  function mostrarConvite() {
+    convite = document.createElement("div");
+    convite.className = "tour-convite";
+    convite.setAttribute("role", "region");
+    convite.setAttribute("aria-label", "Tour do curso");
+    convite.innerHTML = '<p><strong>Primeira vez aqui?</strong> Faça o tour de 1 minuto para ver como usar esta página.</p>' +
+      '<p class="tour-convite-botoes"><button type="button" class="tour-primario" data-tour="iniciar">Fazer o tour</button>' +
+      '<button type="button" class="tour-secundario" data-tour="agora-nao">Agora não</button></p>';
+    var h1 = document.querySelector("main h1");
+    h1.insertAdjacentElement("afterend", convite);
+    convite.addEventListener("click", function (ev) {
+      var b = ev.target.closest("button[data-tour]");
+      if (!b) return;
+      var acao = b.dataset.tour;
+      convite.remove(); convite = null;
+      if (acao === "iniciar") { iniciar(); return; }
+      marcarVisto();
+      h1.setAttribute("tabindex", "-1");
+      h1.focus();
+    });
+  }
+
+  var veu, destaque, cartao, passo = 0, ativos = [], voltarPara = null;
+  function visivel(el) {
+    if (!el) return false;
+    var r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
+  }
+  function iniciar() {
+    if (cartao) return;
+    voltarPara = document.activeElement;
+    ativos = PASSOS.filter(function (p) { return !p.alvo || visivel(p.alvo()); });
+    veu = document.createElement("div"); veu.className = "tour-veu"; veu.setAttribute("aria-hidden", "true");
+    destaque = document.createElement("div"); destaque.className = "tour-destaque"; destaque.setAttribute("aria-hidden", "true");
+    cartao = document.createElement("div");
+    cartao.className = "tour-cartao";
+    cartao.setAttribute("role", "dialog");
+    cartao.setAttribute("aria-modal", "true");
+    cartao.setAttribute("aria-labelledby", "tour-titulo");
+    cartao.setAttribute("aria-describedby", "tour-corpo");
+    document.body.append(veu, destaque, cartao);
+    document.addEventListener("keydown", teclas, true);
+    window.addEventListener("resize", posicionar);
+    window.addEventListener("scroll", posicionar, { passive: true });
+    mostrar(0);
+  }
+  function fechar() {
+    marcarVisto();
+    document.removeEventListener("keydown", teclas, true);
+    window.removeEventListener("resize", posicionar);
+    window.removeEventListener("scroll", posicionar);
+    [veu, destaque, cartao].forEach(function (el) { if (el) el.remove(); });
+    veu = destaque = cartao = null;
+    if (voltarPara && voltarPara !== document.body && document.contains(voltarPara)) voltarPara.focus();
+    else { var bt = document.querySelector(".ver-tour"); if (bt) bt.focus(); }
+  }
+  function mostrar(n) {
+    passo = n;
+    var p = ativos[n], ultimo = n === ativos.length - 1;
+    cartao.innerHTML =
+      '<p class="tour-contador">Passo ' + (n + 1) + ' de ' + ativos.length + '</p>' +
+      '<h2 id="tour-titulo" tabindex="-1">' + p.titulo + '</h2>' +
+      '<div id="tour-corpo">' + p.texto.map(function (t) { return "<p>" + t + "</p>"; }).join("") +
+      (p.alerta ? '<p class="tour-alerta">' + ALERTA + '<span>' + p.alerta + '</span></p>' : "") +
+      '</div><p class="tour-botoes">' +
+      (ultimo ? "" : '<button type="button" class="tour-pular" data-tour="pular">Pular tour</button>') +
+      '<span class="tour-espaco"></span>' +
+      (n ? '<button type="button" class="tour-secundario" data-tour="voltar">Voltar</button>' : "") +
+      '<button type="button" class="tour-primario" data-tour="' + (ultimo ? "concluir" : "proximo") + '">' + (ultimo ? "Concluir" : "Próximo") + '</button></p>';
+    cartao.querySelectorAll("button[data-tour]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var a = b.dataset.tour;
+        if (a === "proximo") mostrar(passo + 1);
+        else if (a === "voltar") mostrar(passo - 1);
+        else fechar();
+      });
+    });
+    cartao.querySelectorAll("#tour-corpo a").forEach(function (a) { a.addEventListener("click", marcarVisto); });
+    var alvo = p.alvo && p.alvo();
+    cartao.classList.toggle("tour-centro", !alvo);
+    destaque.hidden = !alvo;
+    veu.classList.toggle("tour-veu-cheio", !alvo);
+    if (alvo) {
+      if (window.innerWidth < 640) {
+        var y = window.scrollY + alvo.getBoundingClientRect().top - 12;
+        window.scrollTo({ top: Math.max(0, y), behavior: calmo ? "auto" : "smooth" });
+      } else alvo.scrollIntoView({ block: "center", behavior: calmo ? "auto" : "smooth" });
+    }
+    posicionar();
+    if (alvo && !calmo) setTimeout(posicionar, 400);
+    cartao.querySelector("#tour-titulo").focus();
+  }
+  function posicionar() {
+    if (!cartao) return;
+    var p = ativos[passo], alvo = p.alvo && p.alvo();
+    if (!alvo) { cartao.style.top = cartao.style.left = ""; return; }
+    var r = alvo.getBoundingClientRect(), folga = 6;
+    destaque.style.top = (r.top - folga) + "px";
+    destaque.style.left = (r.left - folga) + "px";
+    destaque.style.width = (r.width + folga * 2) + "px";
+    destaque.style.height = (r.height + folga * 2) + "px";
+    if (window.innerWidth < 640) { cartao.style.top = cartao.style.left = ""; return; }
+    var c = cartao.getBoundingClientRect(), m = 16, top, left;
+    if (r.right + m + c.width < window.innerWidth) { left = r.right + m; top = Math.max(m, Math.min(r.top, window.innerHeight - c.height - m)); }
+    else if (r.left - m - c.width > 0) { left = r.left - m - c.width; top = Math.max(m, Math.min(r.top, window.innerHeight - c.height - m)); }
+    else {
+      left = Math.max(m, Math.min(r.left, window.innerWidth - c.width - m));
+      top = r.bottom + m + c.height < window.innerHeight ? r.bottom + m : Math.max(m, r.top - m - c.height);
+    }
+    cartao.style.top = top + "px"; cartao.style.left = left + "px";
+  }
+  function teclas(ev) {
+    if (!cartao) return;
+    if (ev.key === "Escape") { ev.preventDefault(); fechar(); return; }
+    if (ev.key !== "Tab") return;
+    var f = cartao.querySelectorAll("a[href], button");
+    if (!f.length) return;
+    var primeiro = f[0], ultimo = f[f.length - 1];
+    if (!cartao.contains(document.activeElement) || document.activeElement.id === "tour-titulo") {
+      ev.preventDefault(); (ev.shiftKey ? ultimo : primeiro).focus();
+    } else if (ev.shiftKey && document.activeElement === primeiro) { ev.preventDefault(); ultimo.focus(); }
+    else if (!ev.shiftKey && document.activeElement === ultimo) { ev.preventDefault(); primeiro.focus(); }
+  }
+
+  var botao = document.querySelector(".ver-tour");
+  if (botao) botao.addEventListener("click", function () { if (convite) { convite.remove(); convite = null; } iniciar(); });
+  if (/[?&]tour=1(&|$)/.test(location.search)) setTimeout(iniciar, 50);
+  else if (!visto()) mostrarConvite();
+});
+
+// Práticas em telas: cada "##" (ou bloco com "##" dentro) vira uma tela. Sem JavaScript, ao imprimir
+// e no PDF, a página aparece inteira. A trilha com data-telas dá os nomes curtos das etapas.
+document.addEventListener("DOMContentLoaded", function () {
+  var main = document.getElementById("conteudo");
+  var trilha = main && main.querySelector(".u4-trilha[data-telas]");
+  if (!trilha) return;
+  var h1 = main.querySelector("h1");
+  var fimConteudo = main.querySelector(".conclusao") || main.querySelector(".sequencia");
+  var filhos = [], el = h1.nextElementSibling;
+  while (el && el !== fimConteudo) { filhos.push(el); el = el.nextElementSibling; }
+  function temTitulo(x) { return x.tagName === "H2" || (x.tagName !== "DETAILS" && !!x.querySelector("h2")); }
+  // Com marcadores ".tela-inicio data-tela", o corte é só neles; sem eles, cada "##" abre uma tela.
+  var marcadores = filhos.filter(function (f) { return f.classList.contains("tela-inicio"); });
+  var grupos = [[]], nomesMarcados = [trilha.getAttribute("data-tela-primeira") || ""];
+  filhos.forEach(function (f) {
+    if (marcadores.length) {
+      if (f.classList.contains("tela-inicio")) { grupos.push([]); nomesMarcados.push(f.getAttribute("data-tela")); return; }
+    } else if (temTitulo(f) && grupos[grupos.length - 1].some(temTitulo)) grupos.push([]);
+    grupos[grupos.length - 1].push(f);
+  });
+  grupos = grupos.filter(function (g, i) { if (!g.length) nomesMarcados.splice(i, 1); return g.length; });
+  if (grupos.length < 2) return;
+  var passosTrilha = trilha.querySelectorAll(".u4-passo");
+  var usarTrilha = !marcadores.length && passosTrilha.length === grupos.length;
+  var telas = grupos.map(function (g, i) {
+    var div = document.createElement("div");
+    div.className = "tela";
+    div.id = "tela-" + (i + 1);
+    g[0].parentNode.insertBefore(div, g[0]);
+    g.forEach(function (x) { div.appendChild(x); });
+    var tit = div.querySelector("h2");
+    var nome = marcadores.length && nomesMarcados[i] ? nomesMarcados[i]
+      : usarTrilha ? passosTrilha[i].textContent.replace(/^\s*\d+\s*/, "").trim()
+      : (tit ? tit.textContent.trim() : "Início");
+    return { el: div, nome: nome, titulo: i === 0 ? h1 : (tit || h1),
+      leitura: usarTrilha && passosTrilha[i].classList.contains("u4-passo-leitura") };
+  });
+  trilha.hidden = true;
+  main.classList.add("em-telas");
+
+  var nav = document.createElement("nav");
+  nav.className = "telas-nav";
+  nav.setAttribute("aria-label", "Etapas da atividade");
+  var ol = document.createElement("ol");
+  telas.forEach(function (t, i) {
+    var li = document.createElement("li");
+    if (t.leitura) li.className = "telas-leitura";
+    var b = document.createElement("button");
+    b.type = "button";
+    b.innerHTML = '<span class="u4-num" aria-hidden="true">' + (i + 1) + '</span><span class="telas-rot"></span>';
+    b.querySelector(".telas-rot").textContent = t.nome;
+    b.setAttribute("aria-label", "Etapa " + (i + 1) + " de " + telas.length + ": " + t.nome);
+    b.addEventListener("click", function () { ir(i, true); });
+    li.appendChild(b);
+    ol.appendChild(li);
+    t.botao = b;
+  });
+  nav.appendChild(ol);
+  h1.insertAdjacentElement("afterend", nav);
+
+  var pe = document.createElement("div");
+  pe.className = "telas-pe";
+  pe.innerHTML = '<button type="button" class="telas-ant"><span aria-hidden="true">← </span>Anterior</button>' +
+    '<p class="telas-contador" aria-live="polite"></p>' +
+    '<button type="button" class="telas-prox">Próxima: <span class="telas-prox-nome"></span><span aria-hidden="true"> →</span></button>';
+  telas[telas.length - 1].el.insertAdjacentElement("afterend", pe);
+  var bAnt = pe.querySelector(".telas-ant"), bProx = pe.querySelector(".telas-prox");
+  var contador = pe.querySelector(".telas-contador");
+  var extras = [];
+  el = fimConteudo;
+  while (el) { if (el.matches(".conclusao, .sequencia")) extras.push(el); el = el.nextElementSibling; }
+
+  var atual = -1;
+  function ir(i, focar, empurrar) {
+    i = Math.max(0, Math.min(telas.length - 1, i));
+    telas.forEach(function (t, j) {
+      t.el.hidden = j !== i;
+      if (j === i) t.botao.setAttribute("aria-current", "step"); else t.botao.removeAttribute("aria-current");
+    });
+    var ultima = i === telas.length - 1;
+    bAnt.hidden = i === 0;
+    bProx.hidden = ultima;
+    if (!ultima) pe.querySelector(".telas-prox-nome").textContent = telas[i + 1].nome;
+    contador.textContent = "Tela " + (i + 1) + " de " + telas.length;
+    extras.forEach(function (x) { x.hidden = !ultima; });
+    atual = i;
+    if (focar) {
+      var hash = "#tela-" + (i + 1);
+      if (empurrar !== false && location.hash !== hash) history.pushState(null, "", hash);
+      nav.scrollIntoView({ block: "start" });
+      var alvo = telas[i].titulo;
+      if (!alvo.hasAttribute("tabindex")) alvo.setAttribute("tabindex", "-1");
+      alvo.focus({ preventScroll: true });
+    }
+  }
+  bAnt.addEventListener("click", function () { ir(atual - 1, true); });
+  bProx.addEventListener("click", function () { ir(atual + 1, true); });
+
+  function pelaUrl(rolar) {
+    var id = decodeURIComponent(location.hash.slice(1));
+    if (!id) { ir(0, rolar, false); return; }
+    var m = /^tela-(\d+)$/.exec(id);
+    if (m) { ir(parseInt(m[1], 10) - 1, rolar, false); return; }
+    var alvo = id && document.getElementById(id);
+    var i = -1;
+    if (alvo) telas.forEach(function (t, j) { if (t.el.contains(alvo)) i = j; });
+    if (i < 0) { if (atual < 0) ir(0, false); return; }
+    ir(i, false);
+    if (alvo.tagName === "DETAILS") alvo.open = true;
+    alvo.scrollIntoView({ block: "start" });
+  }
+  pelaUrl(false);
+  window.addEventListener("popstate", function () { pelaUrl(true); });
+  window.addEventListener("hashchange", function () { pelaUrl(true); });
+  window.addEventListener("beforeprint", function () { telas.forEach(function (t) { t.el.hidden = false; }); });
+  window.addEventListener("afterprint", function () { ir(atual, false); });
+});
