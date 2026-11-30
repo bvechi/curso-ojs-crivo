@@ -421,6 +421,63 @@ a.selo-onde:hover { background: var(--azul-claro); }
 .grupo-leituras { margin-top: 2.5rem; scroll-margin-top: 1rem; }
 .grupo-leituras > h2 { border-bottom: 2px solid var(--azul); padding-bottom: .3rem; margin-bottom: .25rem; }
 .leituras { grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); }
+:is(.consulta-leituras, .consulta-glossario) { display: grid; gap: 1.25rem; align-items: start; }
+.leitura-filtros { padding: 1rem; border: 1px solid var(--borda); border-radius: .5rem; background: var(--azul-claro); }
+:is(.consulta-leituras, .consulta-glossario) :focus-visible { outline: 3px solid #1f2328; outline-offset: 2px; }
+.consulta-glossario :is(.letra, dt, .quadro-papeis) { scroll-margin-top: 1rem; }
+.consulta-glossario .alfabeto { margin: .35rem 0; }
+.consulta-glossario .alfabeto a { background: #fff; color: var(--azul); border: 1px solid var(--azul); }
+.consulta-glossario .alfabeto a:hover { background: #d7e8f6; }
+.consulta-glossario .alfabeto .atalho-papeis a { padding-inline: .55rem; background: #9b6ff8; border-color: #9b6ff8; color: #1f2328; }
+.consulta-glossario .alfabeto .atalho-papeis a:hover { background: #b79afc; }
+.leitura-filtros summary { cursor: pointer; font-weight: 600; padding: .55rem 0; }
+.leitura-filtros-opcoes { display: grid; gap: .35rem; }
+.leitura-faceta { min-width: 0; margin: 0 0 .5rem; padding: .35rem 0 0; border: 0; }
+.leitura-faceta legend { font-weight: 700; padding: 0; }
+.leitura-faceta label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: .5rem; padding: .35rem .3rem; border-radius: .3rem; cursor: pointer; font-size: .875rem; }
+.leitura-faceta label:hover { background: #fff; }
+.leitura-faceta label:has(input:checked) { background: #d7e8f6; }
+.leitura-faceta input { margin: .2rem 0 0; accent-color: var(--azul); }
+.faceta-contagem { color: var(--suave); font-variant-numeric: tabular-nums; }
+.leitura-filtros-opcoes label { font-weight: 600; }
+.leitura-filtros select, .leitura-filtros button { font: inherit; min-height: 2.75rem; color: inherit; }
+.leitura-filtros select { width: 100%; background: #fff; border: 1px solid var(--borda); border-radius: .3rem; padding: .35rem; margin-bottom: .4rem; }
+.leitura-filtros button { cursor: pointer; margin-top: .4rem; border: 1px solid var(--azul); border-radius: .3rem; padding: .35rem .65rem; color: var(--azul); background: #fff; }
+.leitura-resultados { min-width: 0; }
+.consulta-assuntos .assunto-entrada { margin-block: .65rem; border-inline-start: 3px solid var(--azul); }
+.assunto-entrada > ul { list-style: none; padding: 0; margin: 0; }
+.assunto-entrada > ul > li { margin: 0; }
+.assunto-entrada > ul > li > strong { color: var(--azul); }
+.assunto-entrada ul ul { padding-inline-start: 1.2rem; }
+.consulta-assuntos .letra-assuntos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: .65rem; }
+.consulta-assuntos .papel-assuntos { background: #f3edff; border: 1px solid #9b6ff8; border-radius: .4rem; padding: .35rem .5rem; }
+.consulta-assuntos .papel-assuntos legend { color: #402478; }
+.consulta-assuntos .papel-assuntos input { accent-color: #6340a8; }
+.consulta-assuntos .papel-assuntos label:has(input:checked) { background: #e4d6ff; }
+.leitura-palavras { margin: .75rem 0 .25rem; }
+.leitura-palavras p { margin: 0 0 .35rem; color: var(--suave); font-size: .9rem; }
+.leitura-palavras ul { display: flex; flex-wrap: wrap; gap: .35rem; list-style: none; padding: 0; margin: 0; }
+.leitura-palavras li { margin: 0; }
+.leitura-palavras button { margin: 0; padding: .25rem .55rem; min-height: 2rem; border-radius: 999px; font-size: .875rem; }
+.leitura-palavras button:hover { background: #d7e8f6; }
+.leitura-palavras button[aria-pressed="true"] { background: var(--azul); color: #fff; }
+.palavra-marca { display: none; }
+.leitura-palavras button[aria-pressed="true"] .palavra-marca { display: inline; margin-inline-start: .35rem; }
+.leitura-aviso { display: block; border-inline-start: 3px solid var(--laranja); padding: .35rem .6rem; color: #683500; background: #fff5e8; }
+.leitura-contagem { margin-top: 0; color: var(--suave); }
+.leitura-contagem:empty { display: none; }
+.consulta-leituras .grupo-leituras { scroll-margin-top: 1rem; }
+.consulta-leituras .grupo-leituras:first-of-type { margin-top: .75rem; }
+.consulta-leituras .leituras { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); }
+@media (min-width: 54rem) {
+  main:has(> :is(.consulta-leituras, .consulta-glossario)) { max-width: calc(96ch + 18rem + 3.5rem); }
+  :is(.consulta-leituras, .consulta-glossario) { grid-template-columns: minmax(15rem, 17rem) 1fr; gap: 2rem; }
+  .leitura-filtros { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: auto; }
+}
+@media print {
+  :is(.consulta-leituras, .consulta-glossario) { display: block; }
+  .leitura-filtros, .leitura-contagem, .leitura-vazio { display: none !important; }
+}
 .leitura { margin: 0; border: 1px solid var(--borda); border-radius: .6rem; padding: .85rem 1rem; display: flex; flex-direction: column; }
 .leitura h3 { margin: 0 0 .4rem; font-size: 1.05rem; }
 .leitura .selos { margin: 0 0 .4rem; }
@@ -433,6 +490,8 @@ a.selo-onde:hover { background: var(--azul-claro); }
 }
 .botao-leitura::after { content: " ↗"; }
 .botao-leitura:hover { background: #073a66; color: #fff; }
+.consulta-leituras .botao-leitura { padding-inline: 0; color: var(--azul); background: transparent; text-decoration: underline; text-underline-offset: .18em; }
+.consulta-leituras .botao-leitura:hover { color: #073a66; text-decoration-thickness: 2px; }
 @media print { .cartoes-temas, .leituras { display: block; } }
 @media (prefers-reduced-motion: reduce) { .cartao-tema { transition: none; } }
 
@@ -625,8 +684,6 @@ body.painel-aberto .voltar-topo { display: none; }
 .quadro-papeis tbody th { color: var(--azul); width: 30%; }
 .quadro-papeis tbody tr:nth-child(even) { background: #f6f8fa; }
 .tabela-rolavel { overflow-x: auto; }
-.alfabeto .atalho-papeis a { padding: 0 .75rem; background: var(--laranja); }
-.alfabeto .atalho-papeis a:hover { background: #9a5100; }
 a.botao-imprimir { display: inline-block; text-decoration: none; color: #fff; }
 .acoes-impressao { display: flex; flex-wrap: wrap; gap: .6rem; }
 .botao-secundario { background: #fff !important; color: var(--azul) !important; }
@@ -2069,3 +2126,28 @@ ul.u4-rotina-lista li:last-child { margin-bottom: 0 !important; }
 .u4-contas > section { padding: .7rem .9rem; background: #fff; border: 1px solid #aabed3; border-radius: .55rem; }
 .u4-conta-nome { margin: 0 0 .5rem !important; }
 .u4-se-errado-tit { margin: 0 0 .4rem !important; color: var(--azul); }
+
+/* U4, prática de avaliação: leitura "Na rotina real" com mapa dos casos, caso em cartão e prática recomendada. */
+.u4-rotina-cont { margin-top: 1rem; }
+.u4-rotina-cont .u4-rotina-faixa { padding: .5rem .75rem; }
+.u4-mapa { margin: .75rem 0 .25rem; padding: .7rem .85rem; background: #fff; border: 1px solid var(--borda); border-radius: .5rem; }
+.u4-mapa-tit { margin: 0 0 .5rem !important; color: var(--texto) !important; text-decoration: none !important; font-size: .95rem; }
+.u4-mapa-tit strong { color: var(--texto); }
+.u4-mapa ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .45rem; }
+.u4-mapa li { margin: 0 !important; }
+.u4-mapa a { display: flex; flex-direction: column; gap: .1rem; height: 100%; padding: .5rem .65rem; border: 1px solid var(--borda); border-left: 4px solid var(--azul); border-radius: .4rem; text-decoration: none; color: inherit; background: #f8fafc; }
+.u4-mapa a:hover, .u4-mapa a:focus-visible { background: #eef4fa; }
+.u4-mapa-sit { font-weight: 700; color: var(--azul); }
+.u4-mapa-onde { font-size: .88rem; color: var(--suave); }
+.u4-caso { margin: 1rem 0 1.5rem; padding: .9rem 1rem 1rem; background: #fff; border: 1px solid var(--borda); border-top: 5px solid #6e7781; border-radius: .6rem; }
+.u4-caso > p { margin: 0 0 .6rem !important; }
+.u4-caso-tit { font-weight: 700; font-size: 1.05rem; color: var(--azul); }
+.u4-caso-sub { margin: 1rem 0 .5rem !important; font-size: .85rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #4a5560; }
+.u4-caso figure { margin-left: 0; margin-right: 0; }
+.u4-caso blockquote { margin: .5rem 0 .75rem; }
+.u4-pratica-rec { display: flex; gap: .6rem; align-items: flex-start; margin: 1rem 0 0 !important; padding: .7rem .85rem; background: #edf7ef; border: 1px solid #8cc59a; border-left: 5px solid #1a7f37; border-radius: .45rem; }
+.u4-pratica-icone { flex: none; display: inline-flex; color: #1a7f37; margin-top: .1rem; }
+.u4-pratica-rot { display: block; font-size: .85rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #1d5e2c; }
+/* Recortes pequenos (capturas em 2x) aparecem no tamanho real da tela. */
+.u4-caso img[src$="rotina-av-12-cancelar.png"] { max-width: min(100%, 360px) !important; }
+@media print { .u4-caso { break-inside: auto; } .u4-pratica-rec, .u4-mapa a { break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }

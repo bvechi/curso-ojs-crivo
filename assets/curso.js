@@ -188,7 +188,7 @@
       var alvo = e.target.closest("[data-termo], .painel-corpo a[href^='#']");
       if (!alvo) return;
       var id = alvo.getAttribute("data-termo") || alvo.getAttribute("href").slice(1);
-      if (DADOS[id]) { e.preventDefault(); mostrar(id); }
+      if (DADOS[id]) { e.preventDefault(); e.stopPropagation(); mostrar(id); }
     });
   }
 
@@ -242,6 +242,10 @@
     window.addEventListener("resize", medir);
   }
   if (busca) {
+    var consultaGlossario = busca.closest(".consulta-glossario");
+    var indiceGlossario = consultaGlossario && consultaGlossario.querySelector("details");
+    var letrasGlossario = document.querySelectorAll(".glossario .letra");
+    if (indiceGlossario && window.matchMedia("(max-width: 53.99rem)").matches) indiceGlossario.open = false;
     var semAcento = function (s) { return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); };
     var termos = document.querySelectorAll(".glossario .termo");
     var res = document.querySelector(".busca-resultado");
@@ -252,20 +256,33 @@
       copia.querySelectorAll(".papel-dica").forEach(function (d) { d.remove(); });
       t.dataset.texto = semAcento(t.dataset.busca + " " + copia.textContent);
     });
-    busca.addEventListener("input", function () {
+    function filtrarGlossario() {
       var q = semAcento(busca.value.trim());
+      var palavras = q.split(/\s+/).filter(Boolean);
       var n = 0;
       termos.forEach(function (t) {
-        var ok = !q || t.dataset.texto.indexOf(q) >= 0;
+        var ok = palavras.every(function (palavra) { return t.dataset.texto.includes(palavra); });
         t.hidden = !ok;
         if (ok) n++;
       });
-      document.querySelectorAll(".glossario .letra").forEach(function (s) {
+      letrasGlossario.forEach(function (s) {
         s.hidden = !s.querySelector(".termo:not([hidden])");
+        var atalho = indiceGlossario && indiceGlossario.querySelector('a[href="#' + s.id + '"]');
+        if (atalho) atalho.parentElement.hidden = s.hidden;
       });
       vazio.hidden = n > 0;
-      res.textContent = q ? (n === 1 ? "1 termo encontrado." : n + " termos encontrados.") : "";
+      res.textContent = n === 1 ? "1 termo encontrado." : n + " termos encontrados.";
+    }
+    busca.addEventListener("input", filtrarGlossario);
+    window.addEventListener("hashchange", function () {
+      var destino = document.getElementById(window.location.hash.slice(1));
+      if (destino && destino.closest(".termo[hidden], .letra[hidden]")) {
+        busca.value = "";
+        filtrarGlossario();
+        destino.scrollIntoView();
+      }
     });
+    filtrarGlossario();
   }
 
   // Gavetas: menu do curso (☰) e sumário lateral dos livros.
@@ -392,6 +409,89 @@
       aviso.textContent = q ? (n === 1 ? "1 resultado." : n + " resultados.") : "";
     });
   });
+
+  var consultaLeituras = document.querySelector(".consulta-leituras");
+  if (consultaLeituras) {
+    var formLeituras = consultaLeituras.querySelector("form");
+    var buscaLeituras = formLeituras.querySelector("#busca-leituras");
+    var facetasLeituras = Array.from(formLeituras.querySelectorAll(".leitura-faceta input"));
+    var dimensoesLeituras = Array.from(new Set(facetasLeituras.map(function (opcao) { return opcao.name; })));
+    var consultaAssuntos = consultaLeituras.classList.contains("consulta-assuntos");
+    function valoresDaFaceta(item, dimensao) {
+      return (item.dataset[dimensao] || "").split("|");
+    }
+    var itensLeituras = Array.from(consultaLeituras.querySelectorAll(".leitura"));
+    var gruposLeituras = consultaLeituras.querySelectorAll(".grupo-leituras");
+    var contagemLeituras = consultaLeituras.querySelector(".leitura-contagem");
+    var vazioLeituras = consultaLeituras.querySelector(".leitura-vazio");
+    var palavrasLeituras = formLeituras.querySelectorAll("[data-busca-leitura]");
+    var normalizarLeitura = function (texto) {
+      return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    };
+    gruposLeituras.forEach(function (grupo) {
+      var tema = grupo.querySelector("h2").textContent;
+      grupo.querySelectorAll(".leitura").forEach(function (item) {
+        item.dataset.texto = normalizarLeitura(tema + " " + item.textContent);
+      });
+    });
+    function filtrarLeituras() {
+      var palavras = normalizarLeitura(buscaLeituras.value).trim().split(consultaAssuntos ? /[^a-z0-9]+/ : /\s+/).filter(Boolean);
+      if (consultaAssuntos) {
+        var relevantes = palavras.filter(function (palavra) {
+          return !/^(a|as|o|os|e|de|da|do|das|dos|em|no|na|nos|nas|um|uma|que|qual|quais|onde|como|eu|para)$/.test(palavra);
+        });
+        if (relevantes.length) palavras = relevantes;
+      }
+      var selecao = Object.fromEntries(dimensoesLeituras.map(function (dimensao) {
+        return [dimensao, facetasLeituras.filter(function (opcao) {
+          return opcao.name === dimensao && opcao.checked;
+        }).map(function (opcao) { return opcao.value; })];
+      }));
+      var encontrados = itensLeituras.filter(function (item) {
+        return palavras.every(function (palavra) { return item.dataset.texto.includes(palavra); });
+      });
+      function combina(item, ignorar) {
+        return dimensoesLeituras.every(function (dimensao) {
+          return dimensao === ignorar || !selecao[dimensao].length ||
+            valoresDaFaceta(item, dimensao).some(function (valor) { return selecao[dimensao].includes(valor); });
+        });
+      }
+      var visiveis = new Set(encontrados.filter(function (item) { return combina(item); }));
+      itensLeituras.forEach(function (item) { item.hidden = !visiveis.has(item); });
+      gruposLeituras.forEach(function (grupo) {
+        grupo.hidden = !grupo.querySelector(".leitura:not([hidden])");
+      });
+      facetasLeituras.forEach(function (opcao) {
+        var quantidade = encontrados.filter(function (item) {
+          return valoresDaFaceta(item, opcao.name).includes(opcao.value) && combina(item, opcao.name);
+        }).length;
+        opcao.closest("label").querySelector(".faceta-contagem").textContent = quantidade;
+      });
+      var total = visiveis.size;
+      contagemLeituras.textContent = consultaAssuntos
+        ? (total === 1 ? "1 assunto" : total + " assuntos")
+        : (total === 1 ? "1 leitura" : total + " leituras");
+      vazioLeituras.hidden = total > 0;
+      palavrasLeituras.forEach(function (botao) {
+        botao.setAttribute("aria-pressed", String(normalizarLeitura(buscaLeituras.value.trim()) ===
+          normalizarLeitura(botao.dataset.buscaLeitura)));
+      });
+    }
+    formLeituras.addEventListener("submit", function (e) { e.preventDefault(); });
+    buscaLeituras.addEventListener("input", filtrarLeituras);
+    palavrasLeituras.forEach(function (botao) {
+      botao.addEventListener("click", function () {
+        buscaLeituras.value = botao.getAttribute("aria-pressed") === "true" ? "" : botao.dataset.buscaLeitura;
+        filtrarLeituras();
+      });
+    });
+    formLeituras.addEventListener("change", function (e) {
+      if (e.target.matches(".leitura-faceta input")) filtrarLeituras();
+    });
+    formLeituras.addEventListener("reset", function () { requestAnimationFrame(filtrarLeituras); });
+    if (window.matchMedia("(max-width: 53.99rem)").matches) formLeituras.querySelector("details").open = false;
+    filtrarLeituras();
+  }
 
   // Tabela de comparação: marcações guardadas no navegador e download em Word (.docx).
   document.querySelectorAll(".comparacao").forEach(function (bloco) {
