@@ -26,7 +26,21 @@
     gravar(PAGINAS_LIVRO, paginasLidas);
   }
   if (atividade) {
-    var v = ler(VISTAS); v[atividade] = true; gravar(VISTAS, v);
+    registrarVisita();
+    window.addEventListener("hashchange", function () { registrarVisita(); });
+    window.addEventListener("pagehide", function () {
+      if (!document.querySelector(".licao")) registrarVisita();
+    });
+  }
+
+  function registrarVisita(rotulo) {
+    var destino = location.pathname + location.search + location.hash;
+    var secao = document.getElementById(location.hash.slice(1));
+    var titulo = (secao && (secao.matches("h2, h3") ? secao : secao.querySelector("h2, h3")))
+      || document.querySelector("main h1");
+    var vistas = ler(VISTAS);
+    vistas[atividade] = { destino: destino, titulo: rotulo || (titulo && titulo.textContent.trim()), quando: Date.now() };
+    gravar(VISTAS, vistas);
   }
   // Páginas: ver basta para concluir (como "Visualizar" no Moodle).
   var PAGINAS_VISTAS = ["u00-01", "u00-02", "u01-01"];
@@ -41,15 +55,35 @@
       b.setAttribute("aria-pressed", feita ? "true" : "false");
     });
     var paginasLidas = ler(PAGINAS_LIVRO);
+    var vistas = ler(VISTAS);
     var total = 0, feitas = 0, minutos = 0, minutosFeitos = 0;
-    var proxima = null, retomarLivro = null, acessoMaisRecente = 0;
+    var proxima = null, ultima = null;
     document.querySelectorAll("[data-marca]").forEach(function (m) {
       total++;
       var f = !!c[m.dataset.marca];
+      var link = m.closest("li").querySelector("a");
       var duracao = Number(m.dataset.minutos);
       var paginas = m.dataset.paginasLivro ? m.dataset.paginasLivro.split(" ") : [];
       var ehLicao = paginas.length && paginas[0].includes("#etapa-");
       var lidas = paginas.filter(function (pagina) { return paginasLidas[pagina]; });
+      var visita = vistas[m.dataset.marca];
+      var usouRegistro = visita && typeof visita.destino === "string" &&
+        visita.destino.startsWith("/") && !visita.destino.startsWith("//");
+      if (!f && usouRegistro && (!ultima || visita.quando > ultima.quando)) {
+        ultima = { destino: visita.destino, titulo: visita.titulo || link.textContent, quando: visita.quando };
+      }
+      // Retomada para quem já abriu páginas antes de o curso guardar o destino da última visita.
+      if (!f && !usouRegistro) {
+        lidas.forEach(function (pagina) {
+          if (!ultima || paginasLidas[pagina] > ultima.quando) {
+            var referencia = Array.from(m.closest("li").querySelectorAll("[data-pagina]")).find(function (item) {
+              return item.dataset.pagina === pagina;
+            });
+            ultima = { destino: ehLicao ? pagina.split("#")[0] : pagina, titulo: referencia ? referencia.textContent : link.textContent,
+              quando: paginasLidas[pagina] };
+          }
+        });
+      }
       if (paginas.length > 1) {
         var indicador = m.parentElement.querySelector(".progresso-livro");
         if (indicador) {
@@ -83,15 +117,9 @@
         feitas++;
         minutosFeitos += duracao;
       } else {
-        if (!proxima) proxima = m.closest("li").querySelector("a").href;
+        if (!proxima) proxima = link;
         if (paginas.length) {
           minutosFeitos += Math.min(duracao - 1, Math.floor(duracao * lidas.length / paginas.length));
-          lidas.forEach(function (pagina) {
-            if (paginasLidas[pagina] > acessoMaisRecente) {
-              acessoMaisRecente = paginasLidas[pagina];
-              retomarLivro = ehLicao ? pagina.split("#")[0] : pagina;
-            }
-          });
         }
       }
       m.classList.toggle("feita", f);
@@ -114,12 +142,25 @@
     p.querySelectorAll(".progresso-barra span").forEach(function (segmento, i) {
       segmento.classList.toggle("aceso", (i + 1) * 5 <= percentual);
     });
-    var continuar = p.querySelector(".progresso-continuar");
-    continuar.hidden = !proxima;
-    if (proxima) {
-      continuar.href = retomarLivro || proxima;
-      continuar.textContent = feitas || retomarLivro ? "Continuar de onde parei →" : "Começar o curso →";
+    var continuar = document.querySelector(".inicio-continuar");
+    var destino = document.querySelector(".inicio-destino");
+    var alternativa = document.querySelector(".inicio-alternativa");
+    var prova = p.querySelector(".progresso-prova");
+    var retomar = !!(proxima && ultima);
+    continuar.href = retomar ? ultima.destino : (proxima ? proxima.href : prova.href);
+    continuar.textContent = !proxima ? "Ir para a prova final"
+      : retomar ? "Retomar a última atividade" : (feitas || ultima ? "Ir à próxima pendência" : "Começar o curso");
+    destino.textContent = retomar ? ultima.titulo : (proxima ? proxima.textContent : "Prova final sobre o uso do OJS");
+    var temAlternativa = !!(retomar && new URL(proxima.href).href !== continuar.href);
+    alternativa.hidden = !temAlternativa;
+    if (temAlternativa) {
+      var atalho = alternativa.querySelector("a");
+      atalho.href = proxima.href;
+      atalho.textContent = "Ir à próxima pendência";
+      alternativa.querySelector("p").textContent = proxima.textContent;
     }
+    prova.hidden = !!proxima;
+    p.querySelector(".limpar-progresso").hidden = !feitas && !ultima;
     p.hidden = false;
   }
 
@@ -417,6 +458,7 @@
     var facetasLeituras = Array.from(formLeituras.querySelectorAll(".leitura-faceta input"));
     var dimensoesLeituras = Array.from(new Set(facetasLeituras.map(function (opcao) { return opcao.name; })));
     var consultaAssuntos = consultaLeituras.classList.contains("consulta-assuntos");
+    var consultaCuriosidades = consultaLeituras.classList.contains("consulta-curiosidades");
     function valoresDaFaceta(item, dimensao) {
       return (item.dataset[dimensao] || "").split("|");
     }
@@ -429,9 +471,10 @@
       return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     };
     gruposLeituras.forEach(function (grupo) {
-      var tema = grupo.querySelector("h2").textContent;
+      var tema = grupo.querySelector("h2, h3").textContent;
       grupo.querySelectorAll(".leitura").forEach(function (item) {
-        item.dataset.texto = normalizarLeitura(tema + " " + item.textContent);
+        var artigo = item.dataset.artigo && document.getElementById(item.dataset.artigo);
+        item.dataset.texto = normalizarLeitura(tema + " " + (artigo || item).textContent);
       });
     });
     function filtrarLeituras() {
@@ -457,10 +500,18 @@
         });
       }
       var visiveis = new Set(encontrados.filter(function (item) { return combina(item); }));
-      itensLeituras.forEach(function (item) { item.hidden = !visiveis.has(item); });
+      itensLeituras.forEach(function (item) {
+        item.hidden = !visiveis.has(item);
+        if (item.dataset.artigo) document.getElementById(item.dataset.artigo).hidden = item.hidden;
+      });
       gruposLeituras.forEach(function (grupo) {
         grupo.hidden = !grupo.querySelector(".leitura:not([hidden])");
       });
+      if (consultaCuriosidades) {
+        consultaLeituras.querySelectorAll(".grupo-conteudo").forEach(function (grupo) {
+          grupo.hidden = !grupo.querySelector(".curiosidade:not([hidden])");
+        });
+      }
       facetasLeituras.forEach(function (opcao) {
         var quantidade = encontrados.filter(function (item) {
           return valoresDaFaceta(item, opcao.name).includes(opcao.value) && combina(item, opcao.name);
@@ -470,7 +521,9 @@
       var total = visiveis.size;
       contagemLeituras.textContent = consultaAssuntos
         ? (total === 1 ? "1 assunto" : total + " assuntos")
-        : (total === 1 ? "1 leitura" : total + " leituras");
+        : consultaCuriosidades
+          ? (total === 1 ? "1 curiosidade" : total + " curiosidades")
+          : (total === 1 ? "1 leitura" : total + " leituras");
       vazioLeituras.hidden = total > 0;
       palavrasLeituras.forEach(function (botao) {
         botao.setAttribute("aria-pressed", String(normalizarLeitura(buscaLeituras.value.trim()) ===
@@ -964,6 +1017,8 @@
     function mostrar(num, focar) {
       paginas.forEach(function (p) { p.hidden = p.dataset.pagina !== String(num); });
       var atual = licao.querySelector('.pagina-licao[data-pagina="' + num + '"]');
+      var tituloEtapa = atual.querySelector("h2");
+      if (atividade && tituloEtapa) registrarVisita(tituloEtapa.textContent.trim());
       var n = paginas.length - 1;
       prog.textContent = num === "fim" ? "" : "Página " + num + " de " + n;
       if (num === "fim") {
@@ -1061,7 +1116,7 @@ document.addEventListener("DOMContentLoaded", function () {
   }
   function mostrar(valor) {
     saidas.forEach(function (saida) {
-      saida.textContent = valor || "Nenhum ID registrado neste navegador.";
+      saida.textContent = valor || saida.getAttribute("data-u4-id-salvo") || "Nenhum ID registrado neste navegador.";
     });
   }
   mostrar(id);
@@ -1113,14 +1168,14 @@ document.addEventListener("DOMContentLoaded", function () {
   var PASSOS = [
     { alvo: function () { var b = unidades.querySelector("button.marca"); return b && b.closest("li"); },
       titulo: "Cada linha é uma atividade",
-      texto: ["A etiqueta mostra o tipo, e o tempo previsto está entre parênteses.",
+      texto: ["O tempo previsto aparece entre parênteses.",
               "Quando terminar, clique no círculo para marcar como concluída. Se precisar, clique de novo para desmarcar."] },
     { alvo: function () { var b = unidades.querySelector("button.marca[data-paginas-livro]"); return b && b.closest("li"); },
       titulo: "Nos livros, acompanhe a leitura",
       texto: ["A barra mostra quantas páginas você já abriu. Quando abrir todas, confirme a conclusão no círculo."] },
     { alvo: function () { return painel; },
-      titulo: "Seu progresso",
-      texto: ["Este painel soma o que você já fez. O botão leva você de volta ao ponto em que parou."],
+      titulo: "Progresso no percurso",
+      texto: ["Este painel resume as atividades concluídas. No topo da página, você pode retomar a última atividade em andamento ou seguir para a próxima pendência."],
       alerta: "Fica salvo só neste navegador. Em outro computador ou numa janela anônima, começa do zero." },
     { alvo: function () { return document.querySelector(".botao-menu"); },
       titulo: "Menu e PDF",
@@ -1129,7 +1184,7 @@ document.addEventListener("DOMContentLoaded", function () {
     { alvo: null,
       titulo: "Pronto!",
       texto: ["Os detalhes estão em <a href=\"u00/como-este-curso-funciona.html\">Leia: como este curso funciona</a>.",
-              "Para rever este tour, use <strong>Ver o tour de novo</strong>, no painel Seu progresso."] }
+              "Para rever este tour, use <strong>Ver o tour de novo</strong>, no painel de progresso."] }
   ];
 
   var convite = null;
@@ -1138,11 +1193,11 @@ document.addEventListener("DOMContentLoaded", function () {
     convite.className = "tour-convite";
     convite.setAttribute("role", "region");
     convite.setAttribute("aria-label", "Tour do curso");
-    convite.innerHTML = '<p><strong>Primeira vez aqui?</strong> Faça o tour de 1 minuto para ver como usar esta página.</p>' +
-      '<p class="tour-convite-botoes"><button type="button" class="tour-primario" data-tour="iniciar">Fazer o tour</button>' +
+    convite.innerHTML = '<p>Conheça a página em um tour de 1 minuto.</p>' +
+      '<p class="tour-convite-botoes"><button type="button" class="tour-secundario" data-tour="iniciar">Fazer o tour</button>' +
       '<button type="button" class="tour-secundario" data-tour="agora-nao">Agora não</button></p>';
-    var h1 = document.querySelector("main h1");
-    h1.insertAdjacentElement("afterend", convite);
+    var botaoInicio = document.querySelector(".inicio-continuar");
+    document.querySelector(".inicio-intro").appendChild(convite);
     convite.addEventListener("click", function (ev) {
       var b = ev.target.closest("button[data-tour]");
       if (!b) return;
@@ -1150,8 +1205,7 @@ document.addEventListener("DOMContentLoaded", function () {
       convite.remove(); convite = null;
       if (acao === "iniciar") { iniciar(); return; }
       marcarVisto();
-      h1.setAttribute("tabindex", "-1");
-      h1.focus();
+      botaoInicio.focus();
     });
   }
 
@@ -1298,7 +1352,8 @@ document.addEventListener("DOMContentLoaded", function () {
       : usarTrilha ? passosTrilha[i].textContent.replace(/^\s*\d+\s*/, "").trim()
       : (tit ? tit.textContent.trim() : "Início");
     return { el: div, nome: nome, titulo: i === 0 ? h1 : (tit || h1),
-      leitura: usarTrilha && passosTrilha[i].classList.contains("u4-passo-leitura") };
+      leitura: usarTrilha && passosTrilha[i].classList.contains("u4-passo-leitura"),
+      papel: usarTrilha ? passosTrilha[i].getAttribute("data-papel") : null };
   });
   trilha.hidden = true;
   main.classList.add("em-telas");
@@ -1310,10 +1365,12 @@ document.addEventListener("DOMContentLoaded", function () {
   telas.forEach(function (t, i) {
     var li = document.createElement("li");
     if (t.leitura) li.className = "telas-leitura";
+    if (t.papel) li.setAttribute("data-papel", t.papel);
     var b = document.createElement("button");
     b.type = "button";
     b.innerHTML = '<span class="u4-num" aria-hidden="true">' + (i + 1) + '</span><span class="telas-rot"></span>';
     b.querySelector(".telas-rot").textContent = t.nome;
+    if (t.leitura) b.querySelector(".telas-rot").insertAdjacentHTML("beforebegin", '<span class="telas-maleta" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/></svg></span>');
     b.setAttribute("aria-label", "Etapa " + (i + 1) + " de " + telas.length + ": " + t.nome);
     b.addEventListener("click", function () { ir(i, true); });
     li.appendChild(b);
@@ -1381,6 +1438,26 @@ document.addEventListener("DOMContentLoaded", function () {
   window.addEventListener("afterprint", function () { ir(atual, false); });
 });
 
+// U4: restaura a ficha entre a submissão, o agendamento e a conferência.
+document.addEventListener("DOMContentLoaded", function () {
+  const fichas = document.querySelectorAll('input[name="ficha-u4-escolhida"]');
+  if (!fichas.length) return;
+  const chave = "curso-ojs-crivo:ficha-u4-escolhida";
+  let salva;
+  try { salva = localStorage.getItem(chave); } catch (e) { /* sem armazenamento */ }
+  fichas.forEach(function (ficha) {
+    if (ficha.value === salva) {
+      ficha.checked = true;
+      ficha.closest("details").open = true;
+    }
+    ficha.addEventListener("change", function () {
+      if (!ficha.checked) return;
+      ficha.closest("details").open = true;
+      try { localStorage.setItem(chave, ficha.value); } catch (e) { /* sem armazenamento */ }
+    });
+  });
+});
+
 // U4: pergunta avulsa no livro, com Verificar resposta (não conta como questionário).
 document.addEventListener("DOMContentLoaded", function () {
   document.querySelectorAll(".u4-questao").forEach(function (q) {
@@ -1394,3 +1471,258 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   });
 });
+
+(function () {
+  "use strict";
+  var prova = document.querySelector("[data-prova-final]");
+  if (!prova || document.body.classList.contains("impressao")) return;
+  var chave = "curso-ojs-crivo:prova-final:v2";
+  var lista = prova.querySelector("[data-questoes]");
+  var questoes = Array.from(lista.children);
+  var resultado = prova.querySelector("[data-resultado]");
+  var progresso = prova.querySelector("[data-prova-progresso]");
+  var pendencias = prova.querySelector("[data-prova-pendencias]");
+  var erros = prova.querySelector("[data-prova-erros]");
+  var areaEnvio = prova.querySelector(".prova-envio");
+  var enviar = prova.querySelector("[type=submit]");
+  var refazer = prova.querySelector(".refazer");
+  var limpar = prova.querySelector("[data-prova-limpar]");
+  var respostasEnviadas;
+  var tentouEnviar = false;
+  prova.noValidate = true;
+
+  try {
+    respostasEnviadas = JSON.parse(localStorage.getItem(chave));
+  } catch (erro) { /* O resultado desta sessão continua disponível. */ }
+
+  function mostrarAtalhos(bloco, itens) {
+    var links = bloco.querySelector("ul");
+    links.replaceChildren();
+    itens.forEach(function (questao) {
+      var item = document.createElement("li");
+      var link = document.createElement("a");
+      link.href = "#" + questao.id;
+      link.textContent = "Questão " + (questoes.indexOf(questao) + 1);
+      link.addEventListener("click", function (evento) {
+        evento.preventDefault();
+        focarQuestao(questao);
+      });
+      item.appendChild(link);
+      links.appendChild(item);
+    });
+    bloco.hidden = !itens.length;
+  }
+
+  function mostrarErrosPorUnidade(itens) {
+    var area = erros.querySelector("[data-prova-erros-lista]");
+    if (!area) { mostrarAtalhos(erros, itens); return; }
+    area.replaceChildren();
+    var grupos = {};
+    var ordem = [];
+    itens.slice().sort(function (a, b) {
+      return (a.dataset.unidade || "").localeCompare(b.dataset.unidade || "");
+    }).forEach(function (questao) {
+      var unidade = questao.dataset.unidade || "Outras";
+      if (!grupos[unidade]) { grupos[unidade] = []; ordem.push(unidade); }
+      grupos[unidade].push(questao);
+    });
+    ordem.forEach(function (unidade) {
+      var grupo = document.createElement("div");
+      grupo.className = "prova-erro-grupo";
+      var titulo = document.createElement("p");
+      titulo.className = "prova-erro-unidade";
+      titulo.textContent = unidade;
+      var lista = document.createElement("ul");
+      grupos[unidade].forEach(function (questao) {
+        var item = document.createElement("li");
+        var assunto = document.createElement("a");
+        assunto.href = "#" + questao.id;
+        assunto.textContent = (questao.dataset.assunto || "questão") + " (questão " + (questoes.indexOf(questao) + 1) + ")";
+        assunto.addEventListener("click", function (evento) {
+          evento.preventDefault();
+          focarQuestao(questao);
+        });
+        item.appendChild(assunto);
+        var licao = questao.querySelector(".retorno a");
+        if (licao) {
+          var revisar = document.createElement("a");
+          revisar.className = "prova-revisar";
+          revisar.href = licao.getAttribute("href");
+          revisar.target = "_blank";
+          revisar.rel = "noopener noreferrer";
+          revisar.textContent = "Revisar: " + licao.firstChild.textContent;
+          var aviso = document.createElement("span");
+          aviso.className = "visualmente-oculto";
+          aviso.textContent = " (abre em nova aba)";
+          revisar.appendChild(aviso);
+          item.appendChild(revisar);
+        }
+        lista.appendChild(item);
+      });
+      grupo.append(titulo, lista);
+      area.appendChild(grupo);
+    });
+    erros.hidden = !itens.length;
+  }
+
+  function focarQuestao(questao) {
+    questao.querySelector("legend").focus({ preventScroll: true });
+    questao.scrollIntoView({ block: "start" });
+  }
+
+  function atualizarProgresso() {
+    var faltam = questoes.filter(function (questao) {
+      return !questao.querySelector("input:checked");
+    });
+    var feitas = questoes.length - faltam.length;
+    if (limpar) limpar.disabled = !feitas;
+    progresso.replaceChildren();
+    var rotulo = document.createElement("span");
+    rotulo.textContent = feitas + " de " + questoes.length + " respondidas";
+    var barra = document.createElement("span");
+    barra.className = "prova-barra";
+    barra.setAttribute("aria-hidden", "true");
+    var cheio = document.createElement("span");
+    cheio.style.width = Math.round(feitas / questoes.length * 100) + "%";
+    barra.appendChild(cheio);
+    progresso.append(rotulo, barra);
+    if (tentouEnviar) {
+      pendencias.querySelector("[data-prova-faltam]").textContent =
+        faltam.length === 1 ? "Falta responder 1 questão." : "Faltam " + faltam.length + " questões.";
+      mostrarAtalhos(pendencias, faltam);
+    }
+    return faltam;
+  }
+
+  function abrir(respostas, focar) {
+    var corrigir = respostas && questoes.every(function (questao) {
+      return ["C", "E"].includes(respostas[questao.dataset.id]);
+    });
+    var incorretas = [];
+    tentouEnviar = false;
+    pendencias.hidden = true;
+    prova.reset();
+    questoes.forEach(function (questao, indice) {
+      questao.id = "questao-prova-" + questao.dataset.id;
+      questao.querySelector("legend").tabIndex = -1;
+      questao.querySelector(".num").textContent = "Questão " + (indice + 1) + " de " + questoes.length;
+      var resposta = corrigir ? respostas[questao.dataset.id] : "";
+      questao.querySelectorAll("input").forEach(function (opcao) {
+        opcao.checked = opcao.value === resposta;
+        opcao.disabled = !!corrigir;
+      });
+      questao.querySelector(".opcoes").hidden = !!corrigir;
+      var retorno = questao.querySelector(".retorno");
+      retorno.hidden = !corrigir;
+      retorno.classList.remove("certo", "errado");
+      questao.classList.remove("q-certa", "q-errada");
+      if (corrigir) {
+        var correta = questao.dataset.gabarito;
+        var acertou = resposta === correta;
+        if (!acertou) incorretas.push(questao);
+        retorno.classList.add(acertou ? "certo" : "errado");
+        questao.classList.add(acertou ? "q-certa" : "q-errada");
+        var correcao = questao.querySelector("[data-correcao]");
+        correcao.replaceChildren();
+        var selo = document.createElement("span");
+        selo.className = "prova-selo " + (acertou ? "ps-certo" : "ps-errado");
+        selo.textContent = acertou ? "✓ Resposta certa" : "✗ Resposta errada";
+        var linha = document.createElement("span");
+        linha.className = "prova-gabarito";
+        linha.textContent = "Sua resposta: " + (resposta === "C" ? "Certo" : "Errado") +
+          " · Gabarito: " + (correta === "C" ? "Certo" : "Errado");
+        correcao.append(selo, linha);
+      }
+    });
+    areaEnvio.hidden = !!corrigir;
+    enviar.disabled = !!corrigir;
+    resultado.hidden = !corrigir;
+    progresso.hidden = !!corrigir;
+    refazer.hidden = !corrigir;
+    if (corrigir) {
+      var acertos = questoes.length - incorretas.length;
+      resultado.querySelector("[data-total]").textContent = acertos + " de " + questoes.length + " acertos";
+      var anel = resultado.querySelector("[data-prova-anel]");
+      if (anel) {
+        var volta = 2 * Math.PI * 52;
+        anel.style.strokeDasharray = volta;
+        anel.style.strokeDashoffset = volta * (1 - acertos / questoes.length);
+      }
+      var mensagem = resultado.querySelector("[data-prova-mensagem]");
+      if (mensagem) {
+        mensagem.textContent = !incorretas.length ? "Você fechou o curso dominando os pontos principais." :
+          acertos / questoes.length >= 0.75 ? "Revise os pontos abaixo." : "Vale voltar às unidades indicadas abaixo.";
+      }
+      mostrarErrosPorUnidade(incorretas);
+    } else {
+      atualizarProgresso();
+    }
+    if (focar) {
+      if (corrigir) resultado.querySelector("h2").focus();
+      else focarQuestao(questoes[0]);
+    }
+  }
+
+  function embaralhar() {
+    var primeira = questoes[0];
+    for (var i = questoes.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var questao = questoes[i];
+      questoes[i] = questoes[j];
+      questoes[j] = questao;
+    }
+    if (questoes[0] === primeira) questoes.push(questoes.shift());
+    questoes.forEach(function (questao) { lista.appendChild(questao); });
+  }
+
+  lista.addEventListener("change", atualizarProgresso);
+  prova.addEventListener("submit", function (evento) {
+    evento.preventDefault();
+    if (!resultado.hidden) return;
+    tentouEnviar = true;
+    if (atualizarProgresso().length) {
+      pendencias.querySelector("[data-prova-faltam]").focus();
+      return;
+    }
+    respostasEnviadas = {};
+    questoes.forEach(function (questao) {
+      respostasEnviadas[questao.dataset.id] = questao.querySelector("input:checked").value;
+    });
+    try {
+      localStorage.setItem(chave, JSON.stringify(respostasEnviadas));
+    } catch (erro) { /* Mostra a correção mesmo sem armazenamento. */ }
+    abrir(respostasEnviadas, true);
+  });
+  if (limpar) limpar.addEventListener("click", function () {
+    if (!window.confirm("Limpar todas as respostas marcadas nesta tentativa?")) return;
+    questoes.forEach(function (questao) {
+      questao.querySelectorAll("input").forEach(function (opcao) { opcao.checked = false; });
+    });
+    tentouEnviar = false;
+    pendencias.hidden = true;
+    atualizarProgresso();
+    focarQuestao(questoes[0]);
+  });
+  refazer.addEventListener("click", function () {
+    if (!window.confirm("Refazer a prova? O resultado anterior será apagado deste navegador.")) return;
+    try {
+      localStorage.removeItem(chave);
+    } catch (erro) {
+      if (respostasEnviadas) {
+        window.alert("Não foi possível apagar o resultado anterior. Tente novamente.");
+        return;
+      }
+    }
+    respostasEnviadas = null;
+    embaralhar();
+    abrir(null, true);
+  });
+  window.addEventListener("pageshow", function (evento) {
+    if (evento.persisted) {
+      embaralhar();
+      abrir(respostasEnviadas, false);
+    }
+  });
+  embaralhar();
+  abrir(respostasEnviadas, false);
+})();
