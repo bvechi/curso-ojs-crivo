@@ -125,6 +125,13 @@
       m.classList.toggle("feita", f);
       m.setAttribute("aria-pressed", f ? "true" : "false");
     });
+    // A prova final não tem marcação de conclusão, mas entra no percurso estimado.
+    // Conta como feita quando há resultado enviado neste navegador.
+    var MINUTOS_PROVA = 15;
+    minutos += MINUTOS_PROVA;
+    try {
+      if (localStorage.getItem("curso-ojs-crivo:prova-final:v2")) minutosFeitos += MINUTOS_PROVA;
+    } catch (erro) { /* Sem armazenamento, a prova conta como pendente. */ }
     var p = document.querySelector(".progresso");
     if (!p || !total) return;
 
